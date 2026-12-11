@@ -1,0 +1,259 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "Front-right target-position trajectory check",
+    "description": "Extraction and diagnostic review of 46 front-right motor target-position telemetry snapshots.",
+    "generatedAt": "2026-07-21T00:00:00-07:00",
+    "charts": [
+      {
+        "id": "motor_target_positions",
+        "title": "Front-right motor target positions",
+        "subtitle": "46 ordered telemetry snapshots; values are motor-side radians, not joint-side radians.",
+        "showDescription": true,
+        "type": "line",
+        "dataset": "target_positions",
+        "sourceId": "target_positions_sql",
+        "encodings": {
+          "x": {
+            "field": "sample",
+            "type": "ordinal",
+            "label": "Telemetry sample"
+          },
+          "y": {
+            "fields": [
+              "front_right_hip_target_rad",
+              "front_right_thigh_target_rad",
+              "front_right_shank_target_rad"
+            ],
+            "type": "quantitative",
+            "label": "Target position",
+            "unit": "motor rad"
+          },
+          "tooltip": [
+            {
+              "field": "sample",
+              "type": "ordinal",
+              "label": "Sample"
+            }
+          ]
+        },
+        "xAxisTitle": "Telemetry sample",
+        "yAxisTitle": "Motor target position (rad)",
+        "valueFormat": "number",
+        "unit": "rad",
+        "layout": "full"
+      }
+    ],
+    "tables": [
+      {
+        "id": "target_position_detail",
+        "title": "Extracted target-position values",
+        "subtitle": "All 46 ordered samples in motor-side radians.",
+        "dataset": "target_positions",
+        "sourceId": "target_positions_sql",
+        "defaultSort": {
+          "field": "sample",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "sample",
+            "label": "Sample",
+            "type": "number",
+            "format": "number"
+          },
+          {
+            "field": "front_right_hip_target_rad",
+            "label": "Hip target (motor rad)",
+            "type": "number",
+            "format": "number"
+          },
+          {
+            "field": "front_right_thigh_target_rad",
+            "label": "Thigh target (motor rad)",
+            "type": "number",
+            "format": "number"
+          },
+          {
+            "field": "front_right_shank_target_rad",
+            "label": "Shank target (motor rad)",
+            "type": "number",
+            "format": "number"
+          }
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "id": "target_positions_sql",
+        "label": "Extracted front-right target-position telemetry",
+        "path": "telemetry/front_right_target_positions.sql"
+      },
+      {
+        "id": "locomotion_controller_source",
+        "label": "Locomotion controller implementation",
+        "path": "Control_Code/Locomotion/locomotion_v1.cpp"
+      },
+      {
+        "id": "trajectory_generator_source",
+        "label": "Foot-trajectory generator implementation",
+        "path": "Control_Code/Locomotion/quadruped_trajectory.cpp"
+      }
+    ],
+    "blocks": [
+      {
+        "id": "title",
+        "type": "markdown",
+        "body": "# Front-right target-position trajectory check"
+      },
+      {
+        "id": "technical_summary",
+        "type": "markdown",
+        "body": "## Technical summary\n\n- **The extraction contains 46 complete hip/thigh/shank snapshots.**\n- **The hip target is effectively constant:** -2.79328 to -2.79106 motor rad.\n- **The thigh and shank targets are cyclic over much wider motor-side ranges:** 10.42944 rad and 12.94234 rad respectively.\n- **Those large raw numbers do not represent multi-turn joint motion.** With the controller's 25:1 ratio, the full spans correspond to about 0.41718 rad at the thigh joint and 0.51769 rad at the shank joint.\n- **The phase is bounded, but the generator has a velocity discontinuity:** linear stance ends with non-zero x velocity while cycloidal swing starts and ends at zero x velocity. With the current defaults, desired foot x velocity jumps by 0.16 m/s at each boundary.\n- **Most likely diagnosis:** the target command is bounded, but the boundary velocity steps plus closed-loop correction can excite the thigh/shank oscillation. The final combined safety message still cannot distinguish overspeed from non-finite feedback."
+      },
+      {
+        "id": "target_pattern",
+        "type": "markdown",
+        "body": "## The target pattern is bounded and becomes cyclic\n\nThe raw motor commands settle into a repeated descent-and-return pattern. The largest adjacent sampled target change is 3.42355 motor rad for the thigh and 3.27460 motor rad for the shank. Dividing by 25 gives about 0.13694 and 0.13098 joint rad between roughly 100 ms telemetry snapshots. The graph below should therefore be read as geared motor position, not physical joint angle."
+      },
+      {
+        "id": "target_chart",
+        "type": "chart",
+        "chartId": "motor_target_positions",
+        "layout": "full"
+      },
+      {
+        "id": "what_is_plotted",
+        "type": "markdown",
+        "sourceId": "locomotion_controller_source",
+        "body": "## These targets include controller correction, not only trajectory generation\n\nThe printed `target_pos` is calculated from the integrated `commanded_joint_position`, then converted to motor coordinates using the 25:1 ratio and the motor home offset. That command is driven by desired foot velocity plus proportional correction from desired-versus-measured foot position. Therefore this telemetry combines the foot trajectory, measured-state error, Jacobian inversion, velocity/acceleration limiting, and joint-command integration. It is not a direct printout of `get_desired_foot_pos()`."
+      },
+      {
+        "id": "trajectory_phase_check",
+        "type": "markdown",
+        "sourceId": "trajectory_generator_source",
+        "body": "## Phase wrapping is correct, but boundary velocity is not continuous\n\n`advance_gait_phase()` constrains phase to [0, 1), so the position generator does not have an unbounded phase accumulator. However, linear stance has constant non-zero x velocity, while the cycloidal swing x velocity is zero at both endpoints. Position is continuous at stance-to-swing and phase wrap, but velocity is discontinuous. This is a plausible excitation source for the sharp reversals and tracking oscillation in the telemetry."
+      },
+      {
+        "id": "exact_values_intro",
+        "type": "markdown",
+        "body": "## Exact extracted values\n\nUse the table for point-by-point lookup. The downloadable CSV carries the same ordered rows and preserves five decimal places from the pasted telemetry."
+      },
+      {
+        "id": "target_table",
+        "type": "table",
+        "tableId": "target_position_detail",
+        "layout": "full"
+      },
+      {
+        "id": "methodology",
+        "type": "markdown",
+        "body": "## Scope and method\n\nThe analysis preserves each printed triplet as one ordered sample and evaluates minimum, maximum, range, and largest adjacent sampled change. Sample number is an ordering index; exact timestamps were not printed, so timing interpretations use the controller’s approximately 100 ms telemetry cadence rather than treating the samples as exact time measurements."
+      },
+      {
+        "id": "limitations",
+        "type": "markdown",
+        "body": "## What this evidence cannot prove\n\nThe final error message is shared by non-finite feedback and excessive measured joint velocity, and the failing feedback row is not printed. The pasted targets therefore cannot prove which condition fired. They also cannot isolate the open-loop foot trajectory from closed-loop correction; that requires logging desired foot position, commanded joint position, requested joint velocity, limited joint velocity, and measured joint velocity in joint-side units."
+      },
+      {
+        "id": "next_steps",
+        "type": "markdown",
+        "body": "## Recommended next step\n\nAdd one telemetry row per control snapshot containing gait phase, desired foot XYZ, commanded joint position, limited joint velocity, and measured joint velocity, all before motor gearing. Also split the combined safety message into separate non-finite and overspeed diagnostics and print the offending joint/value. That will show whether the trajectory is malformed or whether the motor loop is overshooting an otherwise bounded command."
+      },
+      {
+        "id": "further_questions",
+        "type": "markdown",
+        "body": "## Further questions\n\n- Does the same target pattern occur with motors disabled in an offline kinematics run?\n- Which joint and exact value triggers the velocity safety condition?\n- Do the desired foot coordinates remain continuous at stance-to-swing and phase wrap?"
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "generatedAt": "2026-07-21T00:00:00-07:00",
+    "status": "ready",
+    "datasets": {
+      "target_positions": [
+        {"sample":1,"front_right_hip_target_rad":-2.79185,"front_right_thigh_target_rad":-2.49785,"front_right_shank_target_rad":1.57257},
+        {"sample":2,"front_right_hip_target_rad":-2.79189,"front_right_thigh_target_rad":-3.39150,"front_right_shank_target_rad":1.52254},
+        {"sample":3,"front_right_hip_target_rad":-2.79194,"front_right_thigh_target_rad":-4.61909,"front_right_shank_target_rad":1.54369},
+        {"sample":4,"front_right_hip_target_rad":-2.79200,"front_right_thigh_target_rad":-5.83432,"front_right_shank_target_rad":1.66296},
+        {"sample":5,"front_right_hip_target_rad":-2.79207,"front_right_thigh_target_rad":-7.15159,"front_right_shank_target_rad":1.88434},
+        {"sample":6,"front_right_hip_target_rad":-2.79212,"front_right_thigh_target_rad":-8.40488,"front_right_shank_target_rad":2.15816},
+        {"sample":7,"front_right_hip_target_rad":-2.79166,"front_right_thigh_target_rad":-8.27559,"front_right_shank_target_rad":1.03647},
+        {"sample":8,"front_right_hip_target_rad":-2.79106,"front_right_thigh_target_rad":-6.10179,"front_right_shank_target_rad":-2.03423},
+        {"sample":9,"front_right_hip_target_rad":-2.79107,"front_right_thigh_target_rad":-3.51482,"front_right_shank_target_rad":-4.60700},
+        {"sample":10,"front_right_hip_target_rad":-2.79165,"front_right_thigh_target_rad":-3.11722,"front_right_shank_target_rad":-4.97485},
+        {"sample":11,"front_right_hip_target_rad":-2.79188,"front_right_thigh_target_rad":-3.76283,"front_right_shank_target_rad":-3.80751},
+        {"sample":12,"front_right_hip_target_rad":-2.79198,"front_right_thigh_target_rad":-5.16800,"front_right_shank_target_rad":-3.44661},
+        {"sample":13,"front_right_hip_target_rad":-2.79207,"front_right_thigh_target_rad":-6.58563,"front_right_shank_target_rad":-3.02878},
+        {"sample":14,"front_right_hip_target_rad":-2.79217,"front_right_thigh_target_rad":-8.01560,"front_right_shank_target_rad":-2.52956},
+        {"sample":15,"front_right_hip_target_rad":-2.79228,"front_right_thigh_target_rad":-9.52462,"front_right_shank_target_rad":-1.91805},
+        {"sample":16,"front_right_hip_target_rad":-2.79225,"front_right_thigh_target_rad":-10.74833,"front_right_shank_target_rad":-1.51273},
+        {"sample":17,"front_right_hip_target_rad":-2.79163,"front_right_thigh_target_rad":-10.03017,"front_right_shank_target_rad":-3.03260},
+        {"sample":18,"front_right_hip_target_rad":-2.79112,"front_right_thigh_target_rad":-7.17807,"front_right_shank_target_rad":-6.30720},
+        {"sample":19,"front_right_hip_target_rad":-2.79139,"front_right_thigh_target_rad":-4.92712,"front_right_shank_target_rad":-8.03684},
+        {"sample":20,"front_right_hip_target_rad":-2.79193,"front_right_thigh_target_rad":-4.76694,"front_right_shank_target_rad":-7.63412},
+        {"sample":21,"front_right_hip_target_rad":-2.79207,"front_right_thigh_target_rad":-5.25892,"front_right_shank_target_rad":-6.70380},
+        {"sample":22,"front_right_hip_target_rad":-2.79220,"front_right_thigh_target_rad":-6.78138,"front_right_shank_target_rad":-6.13687},
+        {"sample":23,"front_right_hip_target_rad":-2.79232,"front_right_thigh_target_rad":-8.30871,"front_right_shank_target_rad":-5.49678},
+        {"sample":24,"front_right_hip_target_rad":-2.79245,"front_right_thigh_target_rad":-9.90111,"front_right_shank_target_rad":-4.74288},
+        {"sample":25,"front_right_hip_target_rad":-2.79257,"front_right_thigh_target_rad":-11.40317,"front_right_shank_target_rad":-3.95354},
+        {"sample":26,"front_right_hip_target_rad":-2.79243,"front_right_thigh_target_rad":-12.34964,"front_right_shank_target_rad":-3.64285},
+        {"sample":27,"front_right_hip_target_rad":-2.79178,"front_right_thigh_target_rad":-11.36370,"front_right_shank_target_rad":-5.25799},
+        {"sample":28,"front_right_hip_target_rad":-2.79134,"front_right_thigh_target_rad":-8.27815,"front_right_shank_target_rad":-8.39500},
+        {"sample":29,"front_right_hip_target_rad":-2.79172,"front_right_thigh_target_rad":-5.76127,"front_right_shank_target_rad":-9.74074},
+        {"sample":30,"front_right_hip_target_rad":-2.79223,"front_right_thigh_target_rad":-5.32508,"front_right_shank_target_rad":-8.98138},
+        {"sample":31,"front_right_hip_target_rad":-2.79237,"front_right_thigh_target_rad":-6.00879,"front_right_shank_target_rad":-8.12987},
+        {"sample":32,"front_right_hip_target_rad":-2.79251,"front_right_thigh_target_rad":-7.60201,"front_right_shank_target_rad":-7.45969},
+        {"sample":33,"front_right_hip_target_rad":-2.79265,"front_right_thigh_target_rad":-9.25144,"front_right_shank_target_rad":-6.67653},
+        {"sample":34,"front_right_hip_target_rad":-2.79278,"front_right_thigh_target_rad":-10.80036,"front_right_shank_target_rad":-5.85954},
+        {"sample":35,"front_right_hip_target_rad":-2.79292,"front_right_thigh_target_rad":-12.40109,"front_right_shank_target_rad":-4.92619},
+        {"sample":36,"front_right_hip_target_rad":-2.79261,"front_right_thigh_target_rad":-12.92729,"front_right_shank_target_rad":-4.96965},
+        {"sample":37,"front_right_hip_target_rad":-2.79191,"front_right_thigh_target_rad":-11.45319,"front_right_shank_target_rad":-7.01345},
+        {"sample":38,"front_right_hip_target_rad":-2.79165,"front_right_thigh_target_rad":-8.02964,"front_right_shank_target_rad":-9.95119},
+        {"sample":39,"front_right_hip_target_rad":-2.79220,"front_right_thigh_target_rad":-5.65386,"front_right_shank_target_rad":-10.78418},
+        {"sample":40,"front_right_hip_target_rad":-2.79261,"front_right_thigh_target_rad":-5.27440,"front_right_shank_target_rad":-9.68512},
+        {"sample":41,"front_right_hip_target_rad":-2.79276,"front_right_thigh_target_rad":-6.35757,"front_right_shank_target_rad":-8.99327},
+        {"sample":42,"front_right_hip_target_rad":-2.79291,"front_right_thigh_target_rad":-8.07138,"front_right_shank_target_rad":-8.22799},
+        {"sample":43,"front_right_hip_target_rad":-2.79305,"front_right_thigh_target_rad":-9.67291,"front_right_shank_target_rad":-7.42375},
+        {"sample":44,"front_right_hip_target_rad":-2.79319,"front_right_thigh_target_rad":-11.32273,"front_right_shank_target_rad":-6.50853},
+        {"sample":45,"front_right_hip_target_rad":-2.79328,"front_right_thigh_target_rad":-12.85737,"front_right_shank_target_rad":-5.60077},
+        {"sample":46,"front_right_hip_target_rad":-2.79273,"front_right_thigh_target_rad":-12.75890,"front_right_shank_target_rad":-6.28845}
+      ]
+    }
+  },
+  "sources": [
+    {
+      "id": "target_positions_sql",
+      "label": "Extracted front-right target-position telemetry",
+      "path": "telemetry/front_right_target_positions.sql",
+      "query": {
+        "engine": "duckdb",
+        "language": "sql",
+        "description": "Loads all 46 ordered motor target-position snapshots extracted from the user-pasted telemetry.",
+        "sql": "SELECT sample, front_right_hip_target_rad, front_right_thigh_target_rad, front_right_shank_target_rad FROM read_csv_auto('telemetry/front_right_target_positions.csv', header = true) ORDER BY sample;",
+        "tables_used": [
+          "telemetry/front_right_target_positions.csv"
+        ],
+        "filters": [
+          "All 46 complete front-right motor triplets from the pasted telemetry"
+        ],
+        "metric_definitions": {
+          "target_position": "Motor-controller target position in motor-side radians exactly as printed in the target_pos column."
+        }
+      }
+    },
+    {
+      "id": "locomotion_controller_source",
+      "label": "Locomotion controller implementation",
+      "path": "Control_Code/Locomotion/locomotion_v1.cpp"
+    },
+    {
+      "id": "trajectory_generator_source",
+      "label": "Foot-trajectory generator implementation",
+      "path": "Control_Code/Locomotion/quadruped_trajectory.cpp"
+    }
+  ]
+}
